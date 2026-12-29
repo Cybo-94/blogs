@@ -260,10 +260,9 @@
       line-height: 1.75;
     }
 
-    .masonry {
-      column-count: 3;
-      column-gap: 24px;
-    }
+    .masonry { display: flex; align-items: flex-start; gap: 24px; }
+    .masonry-col { flex: 1; min-width: 0; }
+    .masonry > .loading { width: 100%; }
 
     .card-wrap {
       break-inside: avoid;
@@ -718,7 +717,6 @@
     }
 
     @media (max-width: 1024px) {
-      .masonry { column-count: 2; }
 
       .search-shell { width: 220px; }
 
@@ -777,8 +775,6 @@
       }
 
       .main { padding-top: 140px; }
-
-      .masonry { column-count: 1; }
 
       .modal-backdrop { padding: 12px; }
 
@@ -1292,6 +1288,26 @@
         });
     }
 
+    let cards = [], columnCount = 0;
+    const getColumnCount = () => matchMedia("(max-width: 700px)").matches ? 1 : matchMedia("(max-width: 1024px)").matches ? 2 : 3;
+
+    /* Each card, in date order, goes to the shortest column. Ties go left. */
+    function arrangeCards() {
+      if (!cards.length || !cards[0].isConnected) return;
+      const grid = $("#blog-grid");
+      columnCount = getColumnCount();
+      const cols = Array.from({ length: columnCount }, () => {
+        const col = document.createElement("div");
+        col.className = "masonry-col";
+        return col;
+      });
+      grid.replaceChildren(...cols);
+      cards.forEach(card =>
+        cols.reduce((best, col) => col.offsetHeight < best.offsetHeight ? col : best).appendChild(card));
+    }
+    window.addEventListener("resize", () => { if (getColumnCount() !== columnCount) arrangeCards(); });
+    document.fonts.ready.then(arrangeCards);
+
     function renderBlogs() {
 
       const query =
@@ -1363,9 +1379,12 @@
               : "";
 
           const plain = String(blog.excerpt || text).replace(/!\[[^\]]*\]\([^)]*\)/g, "").replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/(^|\s)(#{2,3}|-)\s/g, "$1");
+          /* Longer posts get a longer preview: about 80 to 340 characters. */
+          const size = Math.min(1, Math.max(0, Math.log(Math.max(text.length, 1) / 300) / Math.log(30)));
+          const limit = Math.round(80 + 260 * size);
           const preview =
-            plain.length > 145
-              ? plain.slice(0, 145) + "…"
+            plain.length > limit
+              ? plain.slice(0, limit).replace(/\s+\S*$/, "") + "…"
               : plain;
 
           return `
@@ -1423,6 +1442,9 @@
           `;
 
         }).join("");
+
+      cards = [...grid.querySelectorAll(".card-wrap")];
+      arrangeCards();
 
       state.shown = true;
 
